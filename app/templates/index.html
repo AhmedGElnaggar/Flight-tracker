@@ -1,748 +1,428 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <title>AE — Flight Tracker</title>
-    <script>
-        // Apply saved theme before first paint to avoid a flash
-        (function () {
-            let t = 'light';
-            try { t = localStorage.getItem('theme') || 'light'; } catch (e) {}
-            document.documentElement.setAttribute('data-theme', t);
-        })();
-    </script>
-    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <style>
-        /* Flat design: solid colors only, no gradients, glows or shadows.
-           All spacing and sizing sits on a 4px grid. */
-        :root {
-            --bg: #FCFFFF;
-            --surface: #FFFFFF;
-            --surface2: #EAF6FB;
-            --border: rgba(5,147,198,0.24);
-            --text: #0B2A38;
-            --muted: #5F7B88;
-            --accent: #0593C6;
-            --accent-soft: rgba(5,147,198,0.10);
-            --pink: #D83995;
-            --pink-soft: rgba(216,57,149,0.10);
-            --green: #1FA971;
-            --red: #E5484D;
-            --map-bg: #EAF6FB;
-            --attr-bg: rgba(252,255,255,0.85);
-
-            /* 4px spacing scale */
-            --s1: 4px;
-            --s2: 8px;
-            --s3: 12px;
-            --s4: 16px;
-            --s5: 20px;
-            --s6: 24px;
-            --s8: 32px;
-
-            /* radii */
-            --r-sm: 8px;
-            --r-md: 12px;
-            --r-lg: 16px;
-            --r-pill: 999px;
-        }
-        /* DARK MODE: only the white becomes black, blue and pink stay */
-        [data-theme="dark"] {
-            --bg: #000000;
-            --surface: #0B0D0F;
-            --surface2: #15191D;
-            --border: rgba(5,147,198,0.36);
-            --text: #FCFFFF;
-            --muted: #8CA0AA;
-            --accent-soft: rgba(5,147,198,0.18);
-            --pink-soft: rgba(216,57,149,0.18);
-            --map-bg: #000000;
-            --attr-bg: rgba(0,0,0,0.7);
-        }
-        * { margin:0; padding:0; box-sizing:border-box; }
-        body {
-            font-family:'Syne',sans-serif;
-            background:var(--bg);
-            color:var(--text);
-            height:100vh;
-            overflow:hidden;
-            display:flex;
-            flex-direction:column;
-        }
-
-        /* TOP BAR */
-        .topbar {
-            display:flex;
-            align-items:center;
-            justify-content:space-between;
-            padding:0 var(--s6);
-            height:56px;
-            background:var(--bg);
-            border-bottom:1px solid var(--border);
-            position:relative;
-            z-index:1000;
-            flex-shrink:0;
-        }
-        .logo {
-            display:flex;
-            align-items:center;
-            gap:var(--s3);
-            font-size:0.95rem;
-            font-weight:800;
-            letter-spacing:0.05em;
-            text-transform:uppercase;
-            color:var(--text);
-        }
-        .logo-mark {
-            display:flex; align-items:center; justify-content:center;
-            width:32px; height:32px; border-radius:var(--r-sm);
-            background:var(--accent);
-            color:#fff; font-size:0.78rem; font-weight:800; letter-spacing:0.02em;
-        }
-        .logo-dot {
-            width:8px; height:8px;
-            background:var(--pink);
-            border-radius:50%;
-            animation:pulse 2s infinite;
-        }
-        @keyframes pulse {
-            0%,100%{opacity:1}
-            50%{opacity:0.35}
-        }
-        .live-badge { display:flex; align-items:center; gap:var(--s5); }
-        .live-stat { text-align:right; }
-        .live-stat-val {
-            font-family:'DM Mono',monospace;
-            font-size:1.05rem;
-            font-weight:500;
-            color:var(--accent);
-        }
-        .live-stat-label {
-            font-size:0.6rem;
-            color:var(--muted);
-            text-transform:uppercase;
-            letter-spacing:0.1em;
-        }
-        .divider { width:1px; height:28px; background:var(--border); }
-        .theme-toggle {
-            width:36px; height:36px; border-radius:50%;
-            border:1px solid var(--border); background:var(--surface);
-            color:var(--accent); font-size:16px; cursor:pointer;
-            display:flex; align-items:center; justify-content:center;
-            transition:color 0.2s, border-color 0.2s;
-        }
-        .theme-toggle:hover { color:var(--pink); border-color:var(--pink); }
-
-        /* MAP */
-        .main { display:flex; flex-direction:column; flex:1; overflow:hidden; }
-        .map-section { position:relative; flex:1; min-height:0; }
-        #map { width:100%; height:100%; }
-        .map-search {
-            position:absolute;
-            top:var(--s4);
-            left:50%;
-            transform:translateX(-50%);
-            z-index:500;
-            display:flex;
-            align-items:center;
-            background:var(--surface);
-            border:1px solid var(--border);
-            border-radius:var(--r-pill);
-            padding:var(--s1) var(--s1) var(--s1) var(--s5);
-            width:360px;
-            transition:border-color 0.2s;
-        }
-        .map-search:focus-within { border-color:var(--accent); }
-        .map-search input {
-            background:transparent; border:none; outline:none;
-            color:var(--text); font-family:'Syne',sans-serif;
-            font-size:0.85rem; flex:1;
-        }
-        .map-search input::placeholder { color:var(--muted); }
-        .map-search-btn {
-            width:36px; height:36px; border:none; border-radius:50%;
-            background:var(--pink); color:#fff; cursor:pointer;
-            display:flex; align-items:center; justify-content:center;
-            font-size:16px; transition:background 0.2s;
-        }
-        .map-search-btn:hover { background:var(--accent); }
-        .compass {
-            position:absolute; bottom:var(--s4); left:var(--s4); z-index:500;
-            width:40px; height:40px;
-            background:var(--surface);
-            border:1px solid var(--border);
-            border-radius:50%;
-            display:flex; align-items:center; justify-content:center;
-            font-size:18px;
-            cursor:pointer; transition:background 0.2s;
-        }
-        .compass:hover { background:var(--accent-soft); }
-        .flight-count-overlay {
-            position:absolute; top:var(--s4); right:var(--s4); z-index:500;
-            background:var(--surface);
-            border:1px solid var(--border);
-            border-top:4px solid var(--pink);
-            border-radius:var(--r-md); padding:var(--s3) var(--s5);
-            text-align:center;
-        }
-        .fco-val {
-            font-family:'DM Mono',monospace; font-size:1.4rem; font-weight:500;
-            color:var(--pink);
-        }
-        .fco-label { font-size:0.6rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.1em; margin-top:var(--s1); }
-
-        /* BOTTOM PANEL */
-        .bottom-panel {
-            height:256px; display:flex; background:var(--bg);
-            border-top:1px solid var(--border);
-            position:relative; z-index:600;
-            flex-shrink:0;
-        }
-        .flights-panel {
-            width:340px; border-right:1px solid var(--border);
-            display:flex; flex-direction:column; flex-shrink:0;
-        }
-        .panel-header {
-            display:flex; align-items:center; justify-content:space-between;
-            padding:var(--s3) var(--s4); border-bottom:1px solid var(--border);
-        }
-        .panel-title {
-            font-size:0.72rem; font-weight:800;
-            text-transform:uppercase; letter-spacing:0.1em; color:var(--accent);
-        }
-        .panel-badge {
-            font-family:'DM Mono',monospace; font-size:0.68rem;
-            color:var(--pink); background:var(--pink-soft);
-            border:1px solid var(--pink);
-            padding:var(--s1) var(--s2); border-radius:var(--r-pill);
-        }
-        .flights-list {
-            flex:1; overflow-y:auto;
-            scrollbar-width:thin; scrollbar-color:var(--border) transparent;
-        }
-        .flights-list::-webkit-scrollbar { width:4px; }
-        .flights-list::-webkit-scrollbar-thumb { background:var(--border); border-radius:var(--s1); }
-        .flight-item {
-            display:flex; align-items:center; gap:var(--s3);
-            padding:var(--s2) var(--s4); border-bottom:1px solid var(--border);
-            border-left:4px solid transparent;
-            cursor:pointer; transition:background 0.15s, border-color 0.15s;
-        }
-        .flight-item:hover { background:var(--surface2); border-left-color:var(--pink); }
-        .flight-item:last-child { border-bottom:none; }
-        .airline-logo {
-            width:32px; height:32px; border-radius:var(--r-sm);
-            background:var(--surface);
-            display:flex; align-items:center; justify-content:center;
-            font-size:11px; font-weight:700;
-            flex-shrink:0; font-family:'DM Mono',monospace;
-            border:1px solid var(--border);
-        }
-        .flight-details { flex:1; min-width:0; }
-        .flight-callsign { font-size:0.8rem; font-weight:700; font-family:'DM Mono',monospace; color:var(--text); }
-        .flight-route { font-size:0.68rem; color:var(--muted); margin-top:var(--s1); }
-        .flight-meta { text-align:right; }
-        .flight-alt { font-family:'DM Mono',monospace; font-size:0.75rem; color:var(--accent); font-weight:500; }
-        .flight-spd { font-size:0.65rem; color:var(--muted); margin-top:var(--s1); }
-        .center-panel {
-            flex:1; display:flex; flex-direction:column;
-            border-right:1px solid var(--border);
-        }
-        .refresh-btn {
-            margin:var(--s3) var(--s4);
-            padding:var(--s3); border:1px dashed var(--accent);
-            border-radius:var(--r-md); background:var(--accent-soft);
-            color:var(--accent); font-family:'Syne',sans-serif; font-weight:700;
-            font-size:0.75rem; cursor:pointer; transition:all 0.2s;
-            display:flex; align-items:center; justify-content:center; gap:var(--s2);
-            text-transform:uppercase; letter-spacing:0.08em;
-        }
-        .refresh-btn:hover { border-color:var(--pink); color:var(--pink); background:var(--pink-soft); }
-        .mini-stats {
-            display:grid; grid-template-columns:1fr 1fr;
-            gap:var(--s2); padding:0 var(--s4) var(--s3); flex:1;
-        }
-        .mini-stat {
-            background:var(--surface); border:1px solid var(--border);
-            border-radius:var(--r-md); padding:var(--s2) var(--s3);
-        }
-        .mini-stat-val { font-family:'DM Mono',monospace; font-size:1rem; font-weight:500; color:var(--accent); }
-        .mini-stat-label { font-size:0.6rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; margin-top:var(--s1); }
-        .route-panel {
-            width:420px; flex-shrink:0;
-            display:flex; flex-direction:column;
-            padding:var(--s3) var(--s4); gap:var(--s2);
-        }
-        .route-search-btn {
-            width:100%; padding:var(--s3); border:none; border-radius:var(--r-sm);
-            background:var(--accent);
-            color:#fff; font-family:'Syne',sans-serif;
-            font-size:0.78rem; font-weight:700; cursor:pointer;
-            text-transform:uppercase; letter-spacing:0.08em; transition:background 0.2s;
-        }
-        .route-search-btn:hover { background:var(--pink); }
-        .tracked-flights { display:flex; flex-direction:column; gap:var(--s2); flex:1; overflow-y:auto; }
-        .tracked-item {
-            background:var(--surface); border:1px solid var(--border);
-            border-radius:var(--r-md); padding:var(--s3);
-        }
-        .tracked-top {
-            display:flex; align-items:center; justify-content:space-between;
-            margin-bottom:var(--s2);
-        }
-        .tracked-callsign {
-            font-family:'DM Mono',monospace; font-size:0.85rem; font-weight:700;
-            color:var(--text);
-        }
-        .tracked-status {
-            font-size:0.65rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; font-weight:700;
-        }
-        .tracked-remove {
-            background:none; border:none; color:var(--muted);
-            cursor:pointer; font-size:12px; padding:0 var(--s1);
-            transition:color 0.2s;
-        }
-        .tracked-remove:hover { color:var(--pink); }
-        .progress-track {
-            position:relative; height:8px;
-            background:var(--surface2); border-radius:var(--r-pill);
-            overflow:visible; margin:0 var(--s1);
-        }
-        .progress-fill {
-            height:100%; border-radius:var(--r-pill);
-            background:var(--accent);
-            transition:width 1s ease;
-        }
-        .progress-plane {
-            position:absolute; top:50%;
-            transform:translate(-50%,-50%);
-            font-size:16px; color:var(--pink);
-            transition:left 1s ease;
-            pointer-events:none;
-        }
-        .progress-labels {
-            display:flex; justify-content:space-between;
-            margin-top:var(--s1);
-            font-family:'DM Mono',monospace; font-size:0.65rem; color:var(--muted);
-        }
-
-        /* MODAL */
-        .modal-overlay {
-            display:none; position:fixed; inset:0;
-            background:rgba(11,42,56,0.55);
-            z-index:2000; align-items:center; justify-content:center;
-        }
-        [data-theme="dark"] .modal-overlay { background:rgba(0,0,0,0.7); }
-        .modal-overlay.open { display:flex; }
-        .modal {
-            background:var(--surface); border:1px solid var(--border);
-            border-top:4px solid var(--pink);
-            border-radius:var(--r-lg); padding:var(--s8); width:360px;
-            animation:slideUp 0.25s ease;
-        }
-        @keyframes slideUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
-        .modal-title { font-size:1rem; font-weight:800; margin-bottom:var(--s5); color:var(--text); }
-        .modal-row { display:flex; align-items:center; gap:var(--s3); margin-bottom:var(--s4); }
-        .modal-input {
-            flex:1; background:var(--surface2); border:1px solid var(--border);
-            border-radius:var(--r-md); padding:var(--s3) var(--s4); color:var(--text);
-            font-family:'DM Mono',monospace; font-size:1rem; font-weight:600;
-            outline:none; text-align:center; text-transform:uppercase;
-            transition:border-color 0.2s;
-        }
-        .modal-input:focus { border-color:var(--accent); }
-        .modal-input::placeholder { color:var(--muted); font-size:0.8rem; font-weight:400; text-transform:none; }
-        .modal-actions { display:flex; gap:var(--s3); margin-top:var(--s1); }
-        .modal-cancel {
-            flex:1; padding:var(--s3); border:1px solid var(--border);
-            border-radius:var(--r-md); background:transparent; color:var(--muted);
-            font-family:'Syne',sans-serif; font-size:0.8rem; cursor:pointer;
-            transition:all 0.2s;
-        }
-        .modal-cancel:hover { border-color:var(--accent); color:var(--accent); }
-        .modal-confirm {
-            flex:2; padding:var(--s3); border:none; border-radius:var(--r-md);
-            background:var(--accent);
-            color:#fff; font-family:'Syne',sans-serif; font-size:0.8rem;
-            font-weight:700; cursor:pointer; transition:background 0.2s;
-        }
-        .modal-confirm:hover { background:var(--pink); }
-        .modal-confirm:disabled { opacity:0.6; cursor:wait; }
-
-        /* LEAFLET OVERRIDES */
-        .leaflet-container { background:var(--map-bg) !important; font-family:'Syne',sans-serif !important; }
-        .leaflet-popup-content-wrapper {
-            background:var(--surface) !important; color:var(--text) !important;
-            border:1px solid var(--border) !important; border-radius:var(--r-md) !important;
-            font-family:'Syne',sans-serif !important; font-size:12px !important;
-            box-shadow:none !important;
-        }
-        .leaflet-popup-content b { color:var(--pink); font-family:'DM Mono',monospace; }
-        .leaflet-popup-tip { background:var(--surface) !important; box-shadow:none !important; border:1px solid var(--border); }
-        .leaflet-top .leaflet-control { margin-top:var(--s4); }
-        .leaflet-left .leaflet-control { margin-left:var(--s4); }
-        .leaflet-control-zoom { border:1px solid var(--border) !important; box-shadow:none !important; border-radius:var(--r-sm) !important; overflow:hidden; }
-        .leaflet-control-zoom a {
-            width:32px !important; height:32px !important; line-height:32px !important;
-            background:var(--surface) !important;
-            color:var(--accent) !important; border-color:var(--border) !important;
-        }
-        .leaflet-control-zoom a:hover { background:var(--accent-soft) !important; color:var(--pink) !important; }
-        .leaflet-control-attribution { background:var(--attr-bg) !important; color:var(--muted) !important; }
-        .leaflet-control-attribution a { color:var(--accent) !important; }
-        .empty { color:var(--muted); font-size:0.75rem; text-align:center; padding:var(--s5); }
-        @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:translateY(0)} }
-        .flight-item { animation:fadeIn 0.3s ease; }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <title>AE Flight Tracker</title>
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch{document.documentElement.dataset.theme='dark'}</script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg:#0c121b; --panel:#121c28; --raised:#182433; --field:#0e1722; --line:#293847;
+      --ink:#edf2f8; --muted:#a6b4c4; --subtle:#7f91a4; --accent:#6eb8f5; --accent-strong:#3998e4;
+      --accent-bg:#20384d; --map:#232429; --flight:#78bdf5; --on-ground:#8698ac;
+      --error:#ffaaa8; --header-height:76px; --sidebar-width:352px; color-scheme:dark;
+    }
+    [data-theme=light]{
+      --bg:#e9eef3; --panel:#fff; --raised:#f2f6fa; --field:#f6f8fa; --line:#cbd7e1;
+      --ink:#15283c; --muted:#486176; --subtle:#5a7184; --accent:#1266a5; --accent-strong:#176ba9;
+      --accent-bg:#e3effb; --map:#d4e8ee; --flight:#225f94; --on-ground:#778696;
+      --error:#a4212e; color-scheme:light;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{background:var(--bg);color:var(--ink);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}
+    button,input{font:inherit}button{color:var(--ink);cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+    button:disabled{opacity:.55;cursor:wait}button:focus:not(:focus-visible){outline:none}
+    .icon{width:18px;height:18px;flex:none;display:inline-block;vertical-align:middle}
+    .icon.stroke{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+    .app{height:100%;display:grid;grid-template-rows:var(--header-height) minmax(0,1fr)}
+    .topbar{display:grid;grid-template-columns:var(--sidebar-width) 1fr auto;align-items:center;gap:16px;background:var(--panel);border-bottom:1px solid var(--line);z-index:1001;}
+    .brand{display:flex;align-items:center;gap:12px;padding:0 22px;min-width:0}
+    .brand-mark{width:40px;height:40px;display:grid;place-items:center;background:var(--accent-bg);color:var(--accent);border:1px solid var(--line);border-radius:5px;flex:none}
+    .brand-mark svg{width:24px;height:24px}
+    .brand-title{font-size:18px;line-height:1.1;font-weight:750;letter-spacing:-.55px;white-space:nowrap}
+    .brand-sub{color:var(--muted);font-size:11px;margin-top:5px;font-weight:450}
+    .summary{display:flex;gap:clamp(15px,3.5vw,60px);align-items:center;font-variant-numeric:tabular-nums}
+    .summary dl{margin:0;display:flex;flex-direction:column-reverse;gap:3px;white-space:nowrap}
+    .summary dt{color:var(--muted);font-size:11px;font-weight:500}
+    .summary dd{font-weight:700;font-size:21px;line-height:1.15;letter-spacing:-.55px;margin:0}
+    .summary .unit{font-weight:500;font-size:11px;color:var(--muted);margin-left:3px;letter-spacing:0}
+    .header-controls{display:flex;align-items:center;gap:14px;padding-right:18px;white-space:nowrap}
+    .source-status{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px;font-weight:600}
+    .source-status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
+    .source-status.error::before{background:var(--error)}
+    .icon-btn{width:36px;height:36px;border:1px solid var(--line);border-radius:5px;background:var(--panel);display:grid;place-items:center}
+    .icon-btn:hover,.text-btn:hover{background:var(--raised);color:var(--accent)}
+    .workspace{display:grid;grid-template-columns:var(--sidebar-width) minmax(0,1fr);min-height:0}
+    .sidebar{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0;overflow:hidden;z-index:1000}
+    .sidebar-top{padding:22px 19px 16px}
+    h1,h2,h3,p{margin:0}h1{font-size:21px;font-weight:720;letter-spacing:-.65px;line-height:1.2}
+    .subline{margin-top:5px;color:var(--muted);font-size:12px}
+    .search{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--field);border-radius:5px;margin-top:18px;padding:0 9px 0 12px}
+    .search .icon{color:var(--subtle);width:17px}
+    .search input{height:41px;width:100%;min-width:0;background:transparent;border:0;color:var(--ink);outline:0}
+    .search input::placeholder{color:var(--subtle)}
+    .search:focus-within{border-color:var(--accent)}
+    .search button{background:transparent;border:0;padding:5px 2px;color:var(--muted)}
+    .search button:hover{color:var(--accent)}
+    .section{padding:0 19px}
+    .section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+    .section-head h2{font-size:14px;font-weight:650;letter-spacing:-.15px;}
+    .section-head h2 span{color:var(--subtle);font-weight:500;font-size:11px;margin-left:5px}
+    .text-btn{display:flex;align-items:center;gap:6px;background:transparent;color:var(--accent);border:0;border-radius:4px;font-size:11px;font-weight:650;padding:6px 4px}
+    .text-btn .icon{width:15px;height:15px}
+    .tracked{display:grid;gap:8px;max-height:300px;overflow:auto;scrollbar-width:thin}
+    .tracked-card{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:11px 13px 10px}
+    .card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+    .flight-no{font-size:13px;font-weight:750;letter-spacing:.1px}
+    .airline{font-size:11px;color:var(--muted);margin-top:2px}
+    .tracked-status{color:var(--accent);font-size:10px;font-weight:650;white-space:nowrap}
+    .remove{border:none;background:transparent;color:var(--subtle);padding:0 0 0 7px;display:grid;place-items:center}
+    .remove:hover{color:var(--error)}.remove .icon{width:14px;height:14px}
+    .status-actions{display:flex;align-items:center}
+    .route-row{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:10px 0 8px}
+    .route-row .arr{text-align:right}
+    .airport{font-size:15px;letter-spacing:.15px;font-weight:700;line-height:1.1}
+    .airport-time{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;margin-top:3px}
+    .route-row .icon{color:var(--subtle);width:14px;height:14px}
+    .progress{height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+    .progress-fill{height:100%;background:var(--accent);transition:width .25s ease}
+    .progress-caption{display:flex;justify-content:space-between;margin-top:6px;font-size:10px;color:var(--muted)}
+    .empty{font-size:12px;color:var(--muted);padding:12px 10px;border:1px dashed var(--line);border-radius:5px;background:var(--field)}
+    .traffic{display:flex;flex-direction:column;flex:1;min-height:0;margin-top:19px}
+    .traffic .section-head{padding-right:1px}
+    .table-head{display:grid;grid-template-columns:minmax(0,1fr) 75px 50px;gap:7px;color:var(--subtle);font-size:10px;font-weight:600;padding:9px 2px;border-bottom:1px solid var(--line)}
+    .table-head span:nth-child(n+2){text-align:right}
+    .flight-list{min-height:0;overflow:auto;scrollbar-width:thin;margin:0 -19px;padding:0 19px}
+    .flight-row{width:100%;display:grid;grid-template-columns:minmax(0,1fr) 75px 50px;gap:7px;align-items:center;background:transparent;border:0;text-align:left;padding:11px 2px;border-bottom:1px solid var(--line);color:var(--ink)}
+    .flight-row:last-child{border-bottom:0}
+    .flight-row:hover,.flight-row.selected{background:var(--raised)}
+    .flight-row.selected{box-shadow:inset 2px 0 0 var(--accent)}
+    .flight-ident{min-width:0;display:flex;gap:8px;align-items:center}
+    .flight-ident svg{flex:none;color:var(--muted);width:15px;height:15px}
+    .flight-row.selected .flight-ident svg{color:var(--accent)}
+    .flight-name{display:block;line-height:1.2;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .country{display:block;line-height:1.2;color:var(--muted);font-size:10px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .flight-value{text-align:right;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .flight-value small{font-size:10px;color:var(--muted)}
+    .aside-footer{padding:11px 19px;color:var(--subtle);font-size:10px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .map-area{position:relative;min-width:0;min-height:0}
+    #map{height:100%;width:100%;background:var(--map);z-index:1}
+    .map-caption{position:absolute;z-index:500;top:22px;left:22px;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:12px 15px;box-shadow:0 3px 10px #0002}
+    .map-caption strong{font-size:14px;font-weight:650;letter-spacing:-.2px}
+    .map-caption .caption-line{color:var(--muted);font-size:11px;margin-top:3px}
+    .map-controls{position:absolute;right:22px;top:22px;z-index:500;display:grid;gap:9px}
+    .map-controls .icon-btn{width:38px;height:38px;box-shadow:0 2px 7px #0003}
+    .map-legend{position:absolute;z-index:500;bottom:35px;left:22px;display:flex;align-items:center;gap:15px;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:10px 13px;font-size:11px;color:var(--muted);box-shadow:0 2px 7px #0003}
+    .legend-item{display:flex;align-items:center;gap:6px;white-space:nowrap}
+    .legend-item .icon{width:15px;height:15px;color:var(--flight)}
+    .legend-item.ground .icon{color:var(--on-ground)}
+    .map-feedback{position:absolute;bottom:88px;left:22px;z-index:1000;font-size:12px;background:var(--raised);color:var(--ink);border:1px solid var(--line);padding:10px 13px;border-radius:5px;max-width:calc(100% - 44px);display:none}
+    .map-feedback.visible{display:block}
+    .aircraft-marker{display:grid;place-items:center}
+    .aircraft-marker svg{width:17px;height:17px;color:var(--flight);filter:drop-shadow(0 1px 1px #0005)}
+    .aircraft-marker.ground svg{color:var(--on-ground);width:14px;height:14px}
+    .aircraft-marker.chosen svg{color:#fff;filter:drop-shadow(0 0 1px #0a69b8) drop-shadow(0 0 3px #3183d5);width:21px;height:21px}
+    [data-theme=light] .aircraft-marker.chosen svg{color:#123e64}
+    .leaflet-container{font-family:inherit;background:var(--map)!important}
+    .leaflet-popup-content-wrapper{background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:6px;box-shadow:0 5px 18px #0004}
+    .leaflet-popup-tip{background:var(--panel);box-shadow:none}
+    .leaflet-popup-content{margin:14px 16px;line-height:1.4;min-width:205px}
+    .leaflet-container a.leaflet-popup-close-button{color:var(--subtle)}
+    .popup-kicker{color:var(--muted);font-size:10px;margin-bottom:3px}
+    .popup-title{font-size:18px;letter-spacing:.3px;font-weight:750;margin:0}
+    .popup-sub{font-size:11px;color:var(--muted);margin-top:2px}
+    .popup-data{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+    .popup-data strong{font-size:16px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .popup-data small{display:block;color:var(--muted);font-size:10px;margin-top:1px}
+    .popup-state{display:flex;align-items:center;color:var(--accent);font-size:10px;font-weight:650;margin-top:11px;gap:5px}
+    .popup-state:before{content:"";width:5px;height:5px;border-radius:50%;background:var(--accent)}
+    .leaflet-control-attribution{background:var(--panel)!important;color:var(--muted)!important;font-size:10px!important}
+    .leaflet-control-attribution a{color:var(--muted)!important}
+    .leaflet-control-scale-line{color:var(--muted);background:var(--panel);border-color:var(--muted);text-shadow:none;font-size:10px}
+    .leaflet-right .leaflet-control{margin-right:12px}
+    dialog{width:min(440px,calc(100% - 32px));background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:22px;box-shadow:0 20px 60px #0006}
+    dialog::backdrop{background:#0008}
+    dialog h2{font-size:20px;font-weight:700;letter-spacing:-.4px}
+    dialog p{font-size:12px;color:var(--muted);margin-top:6px}
+    dialog label{display:block;font-size:12px;font-weight:650;margin-top:19px}
+    dialog input{width:100%;height:43px;margin-top:7px;background:var(--field);border:1px solid var(--line);color:var(--ink);border-radius:5px;padding:9px 12px;text-transform:uppercase}
+    .dialog-error{color:var(--error);min-height:20px;margin-top:5px;font-size:12px}
+    .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+    .btn{border:1px solid var(--line);border-radius:5px;background:var(--raised);padding:9px 15px;font-weight:650;font-size:12px}
+    .btn.primary{border-color:var(--accent-strong);background:var(--accent-strong);color:#071522}
+    [data-theme=light] .btn.primary{color:white}
+    .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+    @media(max-width:1100px){:root{--sidebar-width:320px}.summary{gap:20px}.summary dl:nth-child(4){display:none}.header-controls{gap:9px}.source-status{font-size:10px}}
+    @media(max-width:780px){
+      body{overflow:auto;height:auto;min-height:100%}
+      .app{height:auto;display:block;min-height:100vh}
+      .topbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;padding:13px 12px}
+      .brand{padding:0;order:0}.brand-title{font-size:16px}.brand-mark{width:34px;height:34px}
+      .summary{width:100%;order:2;justify-content:space-between;gap:7px;border-top:1px solid var(--line);padding-top:12px}
+      .summary dd{font-size:17px}.summary dt{font-size:10px}.summary dl:nth-child(4){display:flex}
+      .header-controls{padding:0;order:1}.source-status{display:none}.icon-btn{width:34px;height:34px}
+      .workspace{display:flex;flex-direction:column;min-height:0}
+      .map-area{height:48vh;min-height:330px;order:0}
+      .sidebar{border-right:0;border-top:1px solid var(--line);min-height:0;order:1;overflow:visible}
+      .traffic{height:330px;flex:none}.tracked{max-height:none}
+      .map-caption{left:12px;top:12px;padding:9px 10px}.map-controls{right:12px;top:12px}
+      .map-legend{bottom:32px;left:12px;padding:8px 9px;gap:9px}
+      .map-feedback{left:12px;bottom:78px}
+    }
+    @media(max-height:800px) and (min-width:781px){.tracked-card{padding:8px 11px}.route-row{margin:7px 0 6px}.progress-caption{margin-top:4px}.tracked{max-height:265px}.sidebar-top{padding-top:17px;padding-bottom:12px}.traffic{margin-top:15px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
+  </style>
 </head>
 <body>
-
-<div class="topbar">
-    <div class="logo"><div class="logo-mark">AE</div>Flight Tracker<div class="logo-dot"></div></div>
-    <div class="live-badge">
-        <div class="live-stat">
-            <div class="live-stat-val" id="h-total">—</div>
-            <div class="live-stat-label">Live Flights</div>
-        </div>
-        <div class="divider"></div>
-        <div class="live-stat">
-            <div class="live-stat-val" id="h-airborne">—</div>
-            <div class="live-stat-label">Airborne</div>
-        </div>
-        <div class="divider"></div>
-        <div class="live-stat">
-            <div class="live-stat-val" id="h-speed">—</div>
-            <div class="live-stat-label">Avg Speed</div>
-        </div>
-        <div class="divider"></div>
-        <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Toggle dark mode" aria-label="Toggle dark mode">☾</button>
+<div class="app">
+  <!-- Symbols are intentionally consistent monochrome line/solid icons. -->
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+    <symbol id="ic-plane" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.6c.85 0 1.45.7 1.45 1.65v6.25l7.9 4.8v2.4l-7.9-2.15v5.15l2.3 1.48v1.35L12 21.8l-3.75.73v-1.35l2.3-1.48v-5.15l-7.9 2.15v-2.4l7.9-4.8V3.25c0-.95.6-1.65 1.45-1.65z"/></symbol>
+    <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+    <symbol id="ic-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="ic-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="ic-refresh" viewBox="0 0 24 24"><path d="M20 8a8.2 8.2 0 0 0-13.2-3.2L3 8m0-5v5h5M4 16a8.2 8.2 0 0 0 13.2 3.2L21 16m0 5v-5h-5"/></symbol>
+    <symbol id="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2.2 2.2m9.6 9.6L19 19M19 5l-2.2 2.2m-9.6 9.6L5 19"/></symbol>
+    <symbol id="ic-moon" viewBox="0 0 24 24"><path d="M20 16a8.5 8.5 0 0 1-12-12A8.5 8.5 0 1 0 20 16Z"/></symbol>
+    <symbol id="ic-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="4" ry="8.5"/><path d="M3.5 12h17M6 7.2h12M6 16.8h12"/></symbol>
+  </svg>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ic-plane"/></svg></div>
+      <div><div class="brand-title">AE Flight Tracker</div><div class="brand-sub">Air traffic monitor</div></div>
     </div>
+    <div class="summary" id="summary">
+      <dl><dt>Aircraft records</dt><dd id="h-total">—</dd></dl>
+      <dl><dt>Airborne</dt><dd id="h-airborne">—</dd></dl>
+      <dl><dt>Avg. altitude</dt><dd><span id="h-altitude">—</span><span class="unit">ft</span></dd></dl>
+      <dl><dt>Avg. speed</dt><dd><span id="h-speed">—</span><span class="unit">kt</span></dd></dl>
+    </div>
+    <div class="header-controls">
+      <div class="source-status" id="source-status" aria-live="polite">Connecting</div>
+      <button class="icon-btn" id="refresh-button" title="Refresh data" aria-label="Refresh data"><svg class="icon stroke"><use href="#ic-refresh"/></svg></button>
+      <button class="icon-btn" id="theme-toggle" title="Toggle theme" aria-label="Toggle theme"><svg class="icon stroke"><use href="#ic-sun"/></svg></button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar" aria-label="Flight explorer">
+      <div class="sidebar-top">
+        <h1>Flight explorer</h1>
+        <p class="subline">Search aircraft by callsign or country.</p>
+        <form class="search" id="search-form">
+          <svg class="icon stroke" aria-hidden="true"><use href="#ic-search"/></svg>
+          <input type="search" id="map-search-input" placeholder="Search aircraft…" aria-label="Search aircraft by callsign or country" autocomplete="off">
+          <button title="Find aircraft" aria-label="Find aircraft"><svg class="icon stroke"><use href="#ic-arrow"/></svg></button>
+        </form>
+      </div>
+      <section class="section" aria-label="Tracked flights">
+        <div class="section-head">
+          <h2>Tracked flights <span id="tracked-count">0</span></h2>
+          <button class="text-btn" id="add-flight"><svg class="icon stroke"><use href="#ic-plus"/></svg> Add flight</button>
+        </div>
+        <div class="tracked" id="tracked-flights"><p class="empty">Add a flight to view its route, status and estimated progress.</p></div>
+      </section>
+      <section class="section traffic" aria-label="Aircraft">
+        <div class="section-head">
+          <h2>Aircraft <span id="flight-badge">0</span></h2>
+          <span class="subline" id="list-mode">All records</span>
+        </div>
+        <div class="table-head" aria-hidden="true"><span>Callsign / origin</span><span>Altitude</span><span>Speed</span></div>
+        <div class="flight-list" id="flight-list" aria-live="polite"><p class="empty">Loading aircraft…</p></div>
+      </section>
+      <div class="aside-footer"><span>OpenSky Network</span><span id="last-update">Awaiting data</span></div>
+    </aside>
+
+    <section class="map-area" aria-label="Interactive air traffic map">
+      <div id="map"></div>
+      <div class="map-caption"><strong>Air traffic</strong><div class="caption-line"><span id="map-count">0</span> aircraft plotted · <span id="map-source">OpenSky Network</span></div></div>
+      <div class="map-controls" aria-label="Map controls">
+        <button class="icon-btn" id="map-zoom-in" title="Zoom in" aria-label="Zoom in"><svg class="icon stroke"><use href="#ic-plus"/></svg></button>
+        <button class="icon-btn" id="map-zoom-out" title="Zoom out" aria-label="Zoom out"><svg class="icon stroke"><use href="#ic-minus"/></svg></button>
+        <button class="icon-btn" id="map-reset" title="Reset map" aria-label="Reset map"><svg class="icon stroke"><use href="#ic-globe"/></svg></button>
+      </div>
+      <div class="map-legend"><span class="legend-item"><svg class="icon"><use href="#ic-plane"/></svg> Airborne</span><span class="legend-item ground"><svg class="icon"><use href="#ic-plane"/></svg> On ground</span></div>
+      <div id="map-feedback" class="map-feedback" role="status"></div>
+    </section>
+  </main>
+
+  <dialog id="flight-dialog" aria-labelledby="dialog-title">
+    <form id="track-form">
+      <h2 id="dialog-title">Track a flight</h2>
+      <p>Enter a flight number to view its route and status.</p>
+      <label for="modal-flight">Flight number</label>
+      <input id="modal-flight" placeholder="e.g. EK201" maxlength="8" required autocomplete="off">
+      <div class="dialog-error" role="alert" id="modal-error"></div>
+      <div class="dialog-actions">
+        <button class="btn" id="cancel-track" type="button">Cancel</button>
+        <button class="btn primary" id="modal-confirm" type="submit">Track flight</button>
+      </div>
+    </form>
+  </dialog>
 </div>
-
-<div class="main">
-    <div class="map-section">
-        <div id="map"></div>
-        <div class="map-search">
-            <input id="map-search-input" placeholder="Search flight or aircraft..."/>
-            <button class="map-search-btn" onclick="searchFlight()">⌕</button>
-        </div>
-        <div class="flight-count-overlay">
-            <div class="fco-val" id="map-count">—</div>
-            <div class="fco-label">On Map</div>
-        </div>
-        <div class="compass" onclick="resetMap()">🧭</div>
-    </div>
-
-    <div class="bottom-panel">
-        <div class="flights-panel">
-            <div class="panel-header">
-                <div class="panel-title">✈ Live Flights</div>
-                <div class="panel-badge" id="flight-badge">0</div>
-            </div>
-            <div class="flights-list" id="flight-list">
-                <div class="empty">Loading flights...</div>
-            </div>
-        </div>
-
-        <div class="center-panel">
-            <button class="refresh-btn" onclick="refreshData()">⟳ Refresh Data</button>
-            <div class="mini-stats">
-                <div class="mini-stat"><div class="mini-stat-val" id="s-total">—</div><div class="mini-stat-label">Total</div></div>
-                <div class="mini-stat"><div class="mini-stat-val" id="s-airborne">—</div><div class="mini-stat-label">Airborne</div></div>
-                <div class="mini-stat"><div class="mini-stat-val" id="s-alt">—</div><div class="mini-stat-label">Avg Alt (m)</div></div>
-                <div class="mini-stat"><div class="mini-stat-val" id="s-vel">—</div><div class="mini-stat-label">Avg Speed</div></div>
-            </div>
-        </div>
-
-        <div class="route-panel">
-            <div class="panel-header" style="padding:var(--s3) 0;margin-bottom:var(--s2)">
-                <div class="panel-title">🛫 Tracked Flights</div>
-                <button class="route-search-btn" style="width:auto;padding:var(--s1) var(--s4);font-size:0.7rem" onclick="openModal()">+ Add Flight</button>
-            </div>
-            <div class="tracked-flights" id="tracked-flights">
-                <div class="empty" style="padding:var(--s3)">No tracked flights yet</div>
-            </div>
-        </div>
-
-        <!-- ADD FLIGHT MODAL -->
-        <div class="modal-overlay" id="modal-overlay">
-            <div class="modal">
-                <div class="modal-title">✈ Track a Flight</div>
-                <div class="modal-row">
-                    <input class="modal-input" id="modal-flight" placeholder="e.g. QR350 or EK204" maxlength="8" style="text-align:left"/>
-                </div>
-                <div style="font-size:0.72rem;color:var(--muted);margin-bottom:var(--s3);margin-top:calc(var(--s2) * -1)">Enter the flight number (IATA or ICAO format)</div>
-                <div id="modal-error" style="font-size:0.75rem;color:var(--pink);margin-bottom:var(--s2);min-height:var(--s4)"></div>
-                <div class="modal-actions">
-                    <button class="modal-cancel" onclick="closeModal()">Cancel</button>
-                    <button class="modal-confirm" id="modal-confirm" onclick="addTrackedFlight()">Track Flight</button>
-                </div>
-            </div>
-        </div>
-
-
-    </div>
-</div>
-
 <script>
-    let allFlights = [];
-    let markers = [];
+  const el=id=>document.getElementById(id);
+  const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
+  const format=(value)=>Number.isFinite(Number(value))?number.format(Number(value)):'—';
+  const feet=v=>Number(v)*3.28084, knots=v=>Number(v)*1.943844;
+  const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const icon=(name,stroke=true)=>'<svg class="icon'+(stroke?' stroke':'')+'" aria-hidden="true"><use href="#ic-'+name+'"/></svg>';
+  const center=[28,-28], startingZoom=3;
+  const map=L.map('map',{zoomControl:false}).setView(center,startingZoom);
+  const theme=()=>document.documentElement.dataset.theme==='light'?'light':'dark';
+  const darkBase='https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+  const darkLabels='https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+  const osm='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const darkCredit='Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors, and the GIS user community';
+  const lightCredit='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+  let tiles=L.tileLayer(theme()==='dark'?darkBase:osm,{attribution:theme()==='dark'?darkCredit:lightCredit,maxZoom:18}).addTo(map);
+  let labels=L.tileLayer(darkLabels,{maxZoom:16,opacity:1,attribution:'',zIndex:2});
+  if(theme()==='dark')labels.addTo(map);
+  L.control.scale({position:'bottomright',imperial:false}).addTo(map);
+  function applyTheme(next){
+    document.documentElement.dataset.theme=next;
+    try{localStorage.setItem('theme',next)}catch{}
+    tiles.remove(); labels.remove();
+    tiles=L.tileLayer(next==='dark'?darkBase:osm,{attribution:next==='dark'?darkCredit:lightCredit,maxZoom:18}).addTo(map);
+    if(next==='dark')labels.addTo(map);
+    el('theme-toggle').innerHTML=icon(next==='dark'?'sun':'moon');
+    el('theme-toggle').setAttribute('aria-label',next==='dark'?'Switch to light mode':'Switch to dark mode');
+  }
+  el('theme-toggle').innerHTML=icon(theme()==='dark'?'sun':'moon');
+  el('theme-toggle').setAttribute('aria-label',theme()==='dark'?'Switch to light mode':'Switch to dark mode');
+  el('theme-toggle').onclick=()=>applyTheme(theme()==='dark'?'light':'dark');
+  el('map-zoom-in').onclick=()=>map.zoomIn();
+  el('map-zoom-out').onclick=()=>map.zoomOut();
+  el('map-reset').onclick=()=>{map.closePopup();map.setView(center,startingZoom)};
 
-    let map = L.map('map', { zoomControl: true }).setView([20, 0], 2);
-
-    const TILE_URLS = {
-        light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-        dark:  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-    };
-    const currentTheme = () => document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-
-    const tiles = L.tileLayer(TILE_URLS[currentTheme()], {
-        attribution: '© OpenStreetMap © CARTO', maxZoom: 19
-    }).addTo(map);
-
-    function applyTheme(theme) {
-        document.documentElement.setAttribute('data-theme', theme);
-        tiles.setUrl(TILE_URLS[theme]);
-        document.getElementById('theme-toggle').textContent = theme === 'dark' ? '☀' : '☾';
-        try { localStorage.setItem('theme', theme); } catch (e) {}
-        if (allFlights.length) renderMap(allFlights);
+  let allFlights=[],trackedFlights=[],markers=new Map(),selected=null,loading=false,feedbackTimeout;
+  const flightKey=f=>String(f.callsign||'').trim();
+  const markerShape='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2c.8 0 1.4.7 1.4 1.6v6.1l7.7 4.6v2.2l-7.7-2v5l2.3 1.5v1.2L12 21.5l-3.7.7V21l2.3-1.5v-5l-7.7 2v-2.2l7.7-4.6V3.6c0-.9.6-1.6 1.4-1.6z"/></svg>';
+  function planeIcon(f){
+    const heading=Number(f.heading)||0;
+    return L.divIcon({html:'<div style="transform:rotate('+heading+'deg)">'+markerShape+'</div>',className:'aircraft-marker'+(f.on_ground?' ground':'')+(selected===flightKey(f)?' chosen':''),iconSize:[20,20],iconAnchor:[10,10]});
+  }
+  function popup(f){
+    return '<div class="popup-kicker">Aircraft detail</div><div class="popup-title">'+esc(flightKey(f))+'</div><div class="popup-sub">'+esc(f.origin_country||'Unknown origin')+'</div><div class="popup-data"><div><strong>'+format(feet(f.altitude))+' ft</strong><small>Altitude</small></div><div><strong>'+format(knots(f.velocity))+' kt</strong><small>Ground speed</small></div></div><div class="popup-state">'+(f.on_ground?'On ground':'Airborne')+'</div>';
+  }
+  function createMarker(f){
+    const m=L.marker([Number(f.latitude),Number(f.longitude)],{icon:planeIcon(f)}).bindPopup(popup(f),{maxWidth:280,autoPanPadding:[24,24]});
+    m.on('click',()=>{selected=flightKey(f);highlight();renderFlights()});
+    m.addTo(map); markers.set(flightKey(f),{marker:m,flight:f});
+    return m;
+  }
+  function highlight(){markers.forEach(({marker,flight})=>marker.setIcon(planeIcon(flight)))}
+  function renderMap(){
+    markers.forEach(({marker})=>map.removeLayer(marker)); markers.clear();
+    for(const f of allFlights.slice(0,500)){
+      if(!markers.has(flightKey(f))&&Number.isFinite(Number(f.latitude))&&Number.isFinite(Number(f.longitude)))createMarker(f);
     }
-
-    function toggleTheme() {
-        applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+    if(selected){
+      const current=allFlights.find(f=>flightKey(f)===selected);
+      if(current&&!markers.has(selected))createMarker(current);
     }
-
-    document.getElementById('theme-toggle').textContent = currentTheme() === 'dark' ? '☀' : '☾';
-
-    const planeIcon = (heading) => L.divIcon({
-        html: `<div style="transform:rotate(${heading}deg);font-size:16px;color:#0593C6;line-height:1">✈</div>`,
-        className: '', iconSize: [20, 20], iconAnchor: [10, 10]
+    el('map-count').textContent=format(markers.size);
+  }
+  function filteredFlights(){
+    const q=el('map-search-input').value.trim().toUpperCase();
+    if(!q)return allFlights;
+    return allFlights.filter(f=>flightKey(f).toUpperCase().includes(q)||String(f.origin_country||'').toUpperCase().includes(q));
+  }
+  function renderFlights(){
+    const matches=filteredFlights(); el('flight-badge').textContent=format(matches.length);
+    el('list-mode').textContent=el('map-search-input').value.trim()?'Matches':'All records';
+    if(!matches.length){el('flight-list').innerHTML='<p class="empty">No aircraft match your search.</p>';return}
+    let list=matches.slice(0,60);
+    if(selected&&!list.some(f=>flightKey(f)===selected)){
+      const f=matches.find(f=>flightKey(f)===selected);
+      if(f)list=[f,...list.slice(0,59)];
+    }
+    el('flight-list').innerHTML='';
+    list.forEach(f=>{
+      const row=document.createElement('button');
+      row.type='button';row.className='flight-row'+(flightKey(f)===selected?' selected':'');
+      row.innerHTML='<div class="flight-ident">'+icon('plane',false)+'<div style="min-width:0"><span class="flight-name">'+esc(flightKey(f))+'</span><span class="country">'+esc(f.origin_country||'Unknown')+'</span></div></div><span class="flight-value">'+format(feet(f.altitude))+' <small>ft</small></span><span class="flight-value">'+format(knots(f.velocity))+' <small>kt</small></span>';
+      row.onclick=()=>focusFlight(f,true);el('flight-list').appendChild(row);
     });
+  }
+  function focusFlight(f,zoom){
+    selected=flightKey(f);
+    if(!markers.has(selected))createMarker(f);
+    highlight();renderFlights();
+    if(zoom)map.setView([Number(f.latitude),Number(f.longitude)],Math.max(map.getZoom(),6));
+    markers.get(selected).marker.openPopup();
+    el('map-count').textContent=format(markers.size);
+  }
+  function feedback(message){
+    clearTimeout(feedbackTimeout);el('map-feedback').textContent=message;el('map-feedback').classList.add('visible');
+    feedbackTimeout=setTimeout(()=>el('map-feedback').classList.remove('visible'),3500);
+  }
+  el('map-search-input').addEventListener('input',()=>renderFlights());
+  el('search-form').addEventListener('submit',event=>{
+    event.preventDefault();const q=el('map-search-input').value.trim();if(!q)return;
+    const f=filteredFlights()[0];if(f)focusFlight(f,true);else feedback('No aircraft found for '+q);
+  });
+  function updateStatus(text,error=false){el('source-status').textContent=text;el('source-status').classList.toggle('error',error)}
+  async function refreshData(refreshTracked=false){
+    if(loading)return;
+    loading=true;el('refresh-button').disabled=true;updateStatus('Refreshing');
+    try{
+      const response=await fetch('/api/flights');if(!response.ok)throw Error('Aircraft feed unavailable');
+      const data=await response.json();if(!Array.isArray(data)||!data.length)throw Error('No aircraft returned');
+      allFlights=data;renderMap();renderFlights();
+      el('h-total').textContent=format(data.length);
+      // Use stats from the same records, even if the separate statistics endpoint is unavailable.
+      const airborne=data.filter(f=>!f.on_ground);
+      const average=(key)=>airborne.length?airborne.reduce((sum,f)=>sum+(Number(f[key])||0),0)/airborne.length:0;
+      el('h-airborne').textContent=format(airborne.length);el('h-altitude').textContent=format(feet(average('altitude')));el('h-speed').textContent=format(knots(average('velocity')));
+      try{
+        const s=await fetch('/api/stats');if(s.ok){const d=await s.json();if(Number(d.total_flights)===data.length){el('h-airborne').textContent=format(d.airborne);el('h-altitude').textContent=format(feet(d.avg_altitude));el('h-speed').textContent=format(knots(d.avg_velocity));}}
+      }catch{}
+      updateStatus('Data received');el('last-update').textContent='Received '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+      if(refreshTracked&&trackedFlights.length){
+        for(const flight of trackedFlights){
+          try{const r=await fetch('/api/track/'+encodeURIComponent(flight.callsign));const d=await r.json();if(d.valid)Object.assign(flight,d)}catch{}
+        }renderTrackedFlights();
+      }
+    }catch(error){
+      updateStatus(allFlights.length?'Using last data':'Feed unavailable',true);
+      if(!allFlights.length)el('flight-list').innerHTML='<p class="empty">Aircraft feed is unavailable. Try refreshing in a moment.</p>';
+    }finally{loading=false;el('refresh-button').disabled=false;}
+  }
+  el('refresh-button').onclick=()=>refreshData(true);
 
-    function getAirlineColor(callsign) {
-        const colors = ['#0593C6','#D83995','#0B6E94','#B02A78','#2FAADB','#E56BB0'];
-        let hash = 0;
-        for (let c of (callsign || '')) hash = c.charCodeAt(0) + hash * 31;
-        return colors[Math.abs(hash) % colors.length];
-    }
-
-    async function loadFlights() {
-        document.getElementById('flight-list').innerHTML = '<div class="empty">Fetching live flights...</div>';
-        try {
-            const res = await fetch('/api/flights');
-            if (!res.ok) throw new Error('API error ' + res.status);
-            allFlights = await res.json();
-            if (!Array.isArray(allFlights)) throw new Error('Bad data');
-            renderFlights(allFlights);
-            renderMap(allFlights);
-            document.getElementById('h-total').textContent = allFlights.length.toLocaleString();
-            document.getElementById('flight-badge').textContent = allFlights.length.toLocaleString();
-            document.getElementById('map-count').textContent = Math.min(allFlights.length, 500).toLocaleString();
-        } catch(e) {
-            console.error('Could not load flights', e);
-            document.getElementById('flight-list').innerHTML = '<div class="empty">⚠ API rate limited — retrying in 30s</div>';
-        }
-    }
-
-    async function loadStats() {
-        try {
-            const res = await fetch('/api/stats');
-            if (!res.ok) throw new Error('API error');
-            const data = await res.json();
-            document.getElementById('s-total').textContent = (data.total_flights || 0).toLocaleString();
-            document.getElementById('s-airborne').textContent = (data.airborne || 0).toLocaleString();
-            document.getElementById('s-alt').textContent = (data.avg_altitude || 0).toLocaleString();
-            document.getElementById('s-vel').textContent = (data.avg_velocity || 0).toLocaleString();
-            document.getElementById('h-airborne').textContent = (data.airborne || 0).toLocaleString();
-            document.getElementById('h-speed').textContent = (data.avg_velocity || 0) + ' m/s';
-        } catch(e) { console.error('Could not load stats', e); }
-    }
-
-    function renderFlights(flights) {
-        const list = document.getElementById('flight-list');
-        if (!flights.length) { list.innerHTML = '<div class="empty">No flights found</div>'; return; }
-        list.innerHTML = flights.slice(0, 40).map(f => {
-            const code = f.callsign ? f.callsign.slice(0,3).toUpperCase() : '???';
-            const color = getAirlineColor(f.callsign);
-            return `<div class="flight-item" onclick="focusFlight(${f.latitude},${f.longitude})">
-                <div class="airline-logo" style="color:${color};border-color:${color}55">${code}</div>
-                <div class="flight-details">
-                    <div class="flight-callsign">${f.callsign}</div>
-                    <div class="flight-route">${f.origin_country}</div>
-                </div>
-                <div class="flight-meta">
-                    <div class="flight-alt">${Math.round(f.altitude)}m</div>
-                    <div class="flight-spd">${Math.round(f.velocity)} m/s</div>
-                </div>
-            </div>`;
-        }).join('');
-    }
-
-    function renderMap(flights) {
-        markers.forEach(m => map.removeLayer(m));
-        markers = [];
-        flights.slice(0, 500).forEach(f => {
-            const m = L.marker([f.latitude, f.longitude], {icon: planeIcon(f.heading || 0)})
-                .bindPopup(`<b>${f.callsign}</b><br>${f.origin_country}<br>${Math.round(f.altitude)}m · ${Math.round(f.velocity)} m/s`);
-            m.addTo(map);
-            markers.push(m);
-        });
-    }
-
-    function focusFlight(lat, lng) { map.flyTo([lat, lng], 7, {duration:1.5}); }
-    function resetMap() { map.flyTo([20, 0], 2, {duration:1.5}); }
-
-    function searchFlight() {
-        const q = document.getElementById('map-search-input').value.trim().toUpperCase();
-        if (!q) return;
-        const found = allFlights.find(f =>
-            f.callsign.trim().toUpperCase().includes(q) ||
-            f.origin_country.toUpperCase().includes(q)
-        );
-        if (found) {
-            map.flyTo([found.latitude, found.longitude], 8, {duration: 1.5});
-            // Show a brief toast
-            const toast = document.createElement('div');
-            toast.textContent = `✈ Found: ${found.callsign.trim()} (${found.origin_country})`;
-            toast.style.cssText = 'position:fixed;top:76px;left:50%;transform:translateX(-50%);background:#0593C6;color:#FCFFFF;padding:8px 16px;border-radius:8px;font-size:0.8rem;font-weight:700;z-index:9999;transition:opacity 0.5s';
-            document.body.appendChild(toast);
-            setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 500); }, 2500);
-        } else {
-            const toast = document.createElement('div');
-            toast.textContent = `✕ No flight found for "${q}"`;
-            toast.style.cssText = 'position:fixed;top:76px;left:50%;transform:translateX(-50%);background:#D83995;color:#FCFFFF;padding:8px 16px;border-radius:8px;font-size:0.8rem;font-weight:700;z-index:9999;transition:opacity 0.5s';
-            document.body.appendChild(toast);
-            setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 500); }, 2000);
-        }
-    }
-
-    let trackedFlights = [];
-
-    function openModal() {
-        document.getElementById('modal-overlay').classList.add('open');
-        document.getElementById('modal-flight').value = '';
-        document.getElementById('modal-error').textContent = '';
-        document.getElementById('modal-confirm').textContent = 'Track Flight';
-        setTimeout(() => document.getElementById('modal-flight').focus(), 100);
-    }
-
-    function closeModal() {
-        document.getElementById('modal-overlay').classList.remove('open');
-    }
-
-    async function addTrackedFlight() {
-        const flight = document.getElementById('modal-flight').value.trim().toUpperCase();
-        const errorEl = document.getElementById('modal-error');
-        const btn = document.getElementById('modal-confirm');
-        if (!flight || flight.length < 3) {
-            errorEl.textContent = 'Please enter a valid flight number';
-            return;
-        }
-        if (trackedFlights.find(f => f.callsign === flight)) {
-            errorEl.textContent = 'Already tracking this flight';
-            return;
-        }
-        btn.textContent = 'Looking up...';
-        btn.disabled = true;
-        errorEl.textContent = '';
-        try {
-            const res = await fetch(`/api/track/${flight}`);
-            const data = await res.json();
-            if (!data.valid) {
-                errorEl.textContent = '✕ Flight not found — check the flight number';
-                btn.textContent = 'Track Flight';
-                btn.disabled = false;
-                return;
-            }
-            trackedFlights.push({
-                callsign: flight,
-                airline: data.airline,
-                status: data.status,
-                dep_iata: data.dep_iata,
-                dep_city: data.dep_city,
-                dep_time: data.dep_time,
-                arr_iata: data.arr_iata,
-                arr_city: data.arr_city,
-                arr_time: data.arr_time,
-                progress: data.progress,
-                found: true
-            });
-            renderTrackedFlights();
-            closeModal();
-        } catch(e) {
-            errorEl.textContent = '✕ Lookup failed — try again';
-            btn.textContent = 'Track Flight';
-            btn.disabled = false;
-        }
-    }
-
-    function removeTrackedFlight(i) {
-        trackedFlights.splice(i, 1);
-        renderTrackedFlights();
-    }
-
-    function renderTrackedFlights() {
-        const el = document.getElementById('tracked-flights');
-        if (!trackedFlights.length) {
-            el.innerHTML = '<div class="empty" style="padding:12px">No tracked flights yet</div>';
-            return;
-        }
-        el.innerHTML = trackedFlights.map((f, i) => {
-            const pct = Math.min(f.progress, 98);
-            const statusColor = f.status === 'landed' ? '#1FA971' : f.status === 'active' ? '#0593C6' : f.status === 'cancelled' ? '#E5484D' : '#D83995';
-            const depLabel = `<span>${f.dep_iata || 'DEP'}</span>${f.dep_time ? `<span style="color:var(--accent);margin-left:4px">${f.dep_time}</span>` : ''}`;
-            const arrLabel = `${f.arr_time ? `<span style="color:var(--accent);margin-right:4px">${f.arr_time}</span>` : ''}<span>${f.arr_iata || 'ARR'}</span>`;
-            return `<div class="tracked-item">
-                <div class="tracked-top">
-                    <span class="tracked-callsign">${f.callsign} <span style="font-size:0.7rem;color:var(--muted);font-family:'Syne',sans-serif">${f.airline || ''}</span></span>
-                    <span class="tracked-status" style="color:${statusColor};text-transform:uppercase;font-size:0.68rem">${f.status || 'scheduled'}</span>
-                    <button class="tracked-remove" onclick="removeTrackedFlight(${i})">✕</button>
-                </div>
-                <div class="progress-track">
-                    <div class="progress-fill" style="width:${pct}%"></div>
-                    <div class="progress-plane" style="left:${pct}%">✈</div>
-                </div>
-                <div class="progress-labels">
-                    <span style="display:flex;align-items:center;gap:4px">${depLabel}</span>
-                    <span style="color:var(--pink)">${pct}%</span>
-                    <span style="display:flex;align-items:center;gap:4px">${arrLabel}</span>
-                </div>
-            </div>`;
-        }).join('');
-    }
-
-    // Update progress for tracked flights every 30s
-    function updateTrackedProgress() {
-        trackedFlights = trackedFlights.map(f => {
-            const live = allFlights.find(l => l.callsign.replace(/\s/g,'') === f.callsign);
-            if (live && f.progress < 98) {
-                f.progress = Math.min(f.progress + Math.random() * 3, 98);
-                f.found = true;
-                f.country = live.origin_country;
-            }
-            return f;
-        });
-        if (trackedFlights.length) renderTrackedFlights();
-    }
-
-    document.getElementById('modal-overlay').addEventListener('click', function(e) {
-        if (e.target === this) closeModal();
+  const dialog=el('flight-dialog');
+  function openModal(){
+    el('modal-flight').value='';el('modal-error').textContent='';el('modal-confirm').disabled=false;el('modal-confirm').textContent='Track flight';
+    dialog.showModal();el('modal-flight').focus();
+  }
+  el('add-flight').onclick=openModal;
+  el('cancel-track').onclick=()=>dialog.close();
+  dialog.addEventListener('click',event=>{if(event.target===dialog&&event.clientX!==0){const b=dialog.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)dialog.close();}});
+  el('track-form').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const flight=el('modal-flight').value.trim().toUpperCase(),btn=el('modal-confirm');
+    if(!/^[A-Z0-9]{3,8}$/.test(flight)){el('modal-error').textContent='Enter a valid flight number.';return}
+    if(trackedFlights.some(f=>f.callsign===flight)){el('modal-error').textContent='You are already tracking this flight.';return}
+    btn.disabled=true;btn.textContent='Looking up…';el('modal-error').textContent='';
+    try{
+      const r=await fetch('/api/track/'+encodeURIComponent(flight));if(!r.ok)throw Error('Lookup failed');
+      const d=await r.json();if(!d.valid){el('modal-error').textContent='Flight not found. Check the flight number.';return}
+      trackedFlights.push({...d,callsign:flight});renderTrackedFlights();dialog.close();
+    }catch{el('modal-error').textContent='Lookup failed. Try again.'}
+    finally{btn.disabled=false;btn.textContent='Track flight';}
+  });
+  function renderTrackedFlights(){
+    el('tracked-count').textContent=trackedFlights.length;el('tracked-flights').innerHTML='';
+    if(!trackedFlights.length){el('tracked-flights').innerHTML='<p class="empty">Add a flight to view its route, status and estimated progress.</p>';return}
+    trackedFlights.forEach((f,i)=>{
+      const status=String(f.status||'unknown');
+      const pct=status==='landed'?100:Math.max(0,Math.min(100,Number(f.progress)||0));
+      const statusText=status.charAt(0).toUpperCase()+status.slice(1);
+      const article=document.createElement('article');article.className='tracked-card';
+      article.innerHTML='<div class="card-top"><div><div class="flight-no">'+esc(f.callsign)+'</div><div class="airline">'+esc(f.airline||'Airline unknown')+'</div></div><div class="status-actions"><span class="tracked-status">'+esc(statusText)+'</span><button class="remove" aria-label="Remove '+esc(f.callsign)+'">'+icon('close')+'</button></div></div><div class="route-row"><div><div class="airport">'+esc(f.dep_iata||'—')+'</div><div class="airport-time">'+esc(f.dep_time||'—')+'</div></div>'+icon('arrow')+'<div class="arr"><div class="airport">'+esc(f.arr_iata||'—')+'</div><div class="airport-time">'+esc(f.arr_time||'—')+'</div></div></div><div class="progress" role="progressbar" aria-label="Estimated flight progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(pct)+'"><div class="progress-fill" style="width:'+pct+'%"></div></div><div class="progress-caption"><span>Estimated progress</span><span>'+Math.round(pct)+'%</span></div>';
+      article.querySelector('.remove').onclick=()=>{trackedFlights.splice(i,1);renderTrackedFlights()};
+      el('tracked-flights').appendChild(article);
     });
-
-    document.getElementById('modal-flight').addEventListener('keydown', e => {
-        if (e.key === 'Enter') addTrackedFlight();
-    });
-
-    function refreshData() { loadFlights(); loadStats(); updateTrackedProgress(); }
-
-    document.getElementById('map-search-input').addEventListener('keydown', e => { if(e.key==='Enter') searchFlight(); });
-
-    loadFlights();
-    setTimeout(loadStats, 3000);
-    setInterval(refreshData, 120000);
+  }
+  refreshData();
+  setInterval(()=>refreshData(),120000);
 </script>
 </body>
 </html>
