@@ -6,6 +6,12 @@ A real-time flight tracking web application built with Python Flask and Leaflet.
 
 ---
 
+## Screenshots
+
+![Flight tracker dashboard, dark mode](Flight-Tracker-Redesign-Dark.png)
+
+![Flight tracker dashboard, light mode](Flight-Tracker-Redesign-Light.png)
+
 ## Features
 
 - **Live World Map** — Real-time plane positions for 10,000+ flights using Leaflet.js with dark CartoDB tiles
